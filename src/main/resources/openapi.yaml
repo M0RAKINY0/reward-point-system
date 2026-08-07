@@ -1,0 +1,213 @@
+openapi: 3.0.3
+info:
+  title: Reward Point System API
+  version: 1.0.0
+  description: Purchase rewards and virtual wallet redemption API.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/v1/users:
+    post:
+      summary: Create a user and initialize accounts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+  /api/v1/users/{userId}:
+    get:
+      summary: Get a user
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+  /api/v1/users/{userId}/purchases:
+    post:
+      summary: Capture a purchase and award points
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapturePurchaseRequest'
+      responses:
+        '201':
+          description: Purchase processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRewardResponse'
+        '409':
+          description: Purchase ID conflict
+  /api/v1/users/{userId}/points:
+    get:
+      summary: Get point balance
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Point balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointBalanceResponse'
+  /api/v1/users/{userId}/points/transactions:
+    get:
+      summary: Get paginated point ledger
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Point transactions
+  /api/v1/users/{userId}/redemptions:
+    post:
+      summary: Redeem points into the virtual wallet
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemPointsRequest'
+      responses:
+        '201':
+          description: Redemption completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedemptionResponse'
+        '422':
+          description: Insufficient points
+  /api/v1/users/{userId}/wallet:
+    get:
+      summary: Get wallet balance
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletBalanceResponse'
+  /api/v1/users/{userId}/wallet/transactions:
+    get:
+      summary: Get paginated wallet ledger
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Wallet transactions
+components:
+  parameters:
+    UserId:
+      in: path
+      name: userId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      in: query
+      name: page
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      in: query
+      name: size
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    CreateUserRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          maxLength: 100
+    UserResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        status: { type: string, example: ACTIVE }
+        createdAt: { type: string, format: date-time }
+    CapturePurchaseRequest:
+      type: object
+      required: [purchaseId, amountKobo, currency]
+      properties:
+        purchaseId: { type: string, maxLength: 100 }
+        amountKobo: { type: integer, format: int64, minimum: 1, example: 1000000 }
+        currency: { type: string, enum: [NGN] }
+    PurchaseRewardResponse:
+      type: object
+      properties:
+        rewardId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        purchaseId: { type: string }
+        amountKobo: { type: integer, format: int64 }
+        currency: { type: string, example: NGN }
+        pointsAwarded: { type: integer, format: int64 }
+        pointsBalance: { type: integer, format: int64 }
+        replayed: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    RedeemPointsRequest:
+      type: object
+      required: [points]
+      properties:
+        points: { type: integer, format: int64, minimum: 100, example: 100 }
+    RedemptionResponse:
+      type: object
+      properties:
+        redemptionId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        pointsRedeemed: { type: integer, format: int64 }
+        amountKobo: { type: integer, format: int64 }
+        currency: { type: string, example: NGN }
+        status: { type: string, example: COMPLETED }
+        pointsBalance: { type: integer, format: int64 }
+        walletBalanceKobo: { type: integer, format: int64 }
+        replayed: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    PointBalanceResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        availablePoints: { type: integer, format: int64 }
+    WalletBalanceResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        currency: { type: string, example: NGN }
+        balanceKobo: { type: integer, format: int64 }
