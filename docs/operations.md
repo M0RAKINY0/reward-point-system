@@ -18,7 +18,9 @@ Run `docker compose up --build` after setting `DB_PASSWORD`, `JWT_SECRET`, and (
 
 ## Monitoring
 
-Scrape `/actuator/prometheus`. Alert on 5xx rate, p95 latency, 429 rate, database pool exhaustion, Redis connection errors, outbox failure count, old pending outbox events, authentication failures, account lockouts, and refresh-token reuse detections.
+Scrape `/actuator/prometheus`. The application exposes HTTP duration/status metrics through `reward.http.requests`, cache counters through `reward.cache.hits{cache=points|wallet}` and `reward.cache.misses{cache=points|wallet}`, and business/idempotency/rate-limit counters through the `reward.*` meters. Alert on 5xx rate, p95 latency, 429 rate, database pool exhaustion, Redis connection errors, cache miss spikes, outbox failure count, old pending outbox events, authentication failures, account lockouts, and refresh-token reuse detections.
+
+Each API request also emits one `request.audit` JSON log record with the normalized operation, HTTP status, duration in milliseconds, outcome, correlation ID, and authenticated UUID when available. The audit record intentionally excludes authorization headers, cookies, passwords, request bodies, and query strings. Keep these logs in a restricted, retained security-log stream and use the correlation ID to join them with application logs.
 
 ## Failure handling
 

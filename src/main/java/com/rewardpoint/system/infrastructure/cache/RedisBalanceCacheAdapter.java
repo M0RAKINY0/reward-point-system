@@ -6,6 +6,7 @@ import com.rewardpoint.system.application.port.out.BalanceCachePort;
 import com.rewardpoint.system.config.RewardProperties;
 import com.rewardpoint.system.domain.reward.PointBalance;
 import com.rewardpoint.system.domain.wallet.WalletBalance;
+import com.rewardpoint.system.infrastructure.observability.RewardMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -25,21 +26,27 @@ public class RedisBalanceCacheAdapter implements BalanceCachePort {
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final RewardProperties properties;
+    private final RewardMetrics metrics;
 
-    public RedisBalanceCacheAdapter(StringRedisTemplate redis, ObjectMapper objectMapper, RewardProperties properties) {
+    public RedisBalanceCacheAdapter(
+            StringRedisTemplate redis,
+            ObjectMapper objectMapper,
+            RewardProperties properties,
+            RewardMetrics metrics) {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.properties = properties;
+        this.metrics = metrics;
     }
 
     @Override
     public Optional<PointBalance> getPoints(UUID userId) {
-        return read(POINTS_PREFIX + userId, PointBalance.class);
+        return read(POINTS_PREFIX + userId, PointBalance.class, "points");
     }
 
     @Override
     public Optional<WalletBalance> getWallet(UUID userId) {
-        return read(WALLET_PREFIX + userId, WalletBalance.class);
+        return read(WALLET_PREFIX + userId, WalletBalance.class, "wallet");
     }
 
     @Override
@@ -62,14 +69,18 @@ public class RedisBalanceCacheAdapter implements BalanceCachePort {
         }
     }
 
-    private <T> Optional<T> read(String key, Class<T> type) {
+    private <T> Optional<T> read(String key, Class<T> type, String cacheName) {
         try {
             String value = redis.opsForValue().get(key);
             if (value == null) {
+                metrics.cacheMiss(cacheName);
                 return Optional.empty();
             }
-            return Optional.of(objectMapper.readValue(value, type));
+            T result = objectMapper.readValue(value, type);
+            metrics.cacheHit(cacheName);
+            return Optional.of(result);
         } catch (JsonProcessingException | RuntimeException exception) {
+            metrics.cacheMiss(cacheName);
             log.debug("Balance cache read failed for key={}", key, exception);
             return Optional.empty();
         }

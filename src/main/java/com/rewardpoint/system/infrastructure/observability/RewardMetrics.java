@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class RewardMetrics {
 
+    private final MeterRegistry registry;
     private final Counter pointsEarned;
     private final Counter pointsRedeemed;
     private final Counter walletCredits;
@@ -16,6 +17,7 @@ public class RewardMetrics {
     private final Counter outboxFailed;
 
     public RewardMetrics(MeterRegistry registry) {
+        this.registry = registry;
         pointsEarned = Counter.builder("reward.points.earned")
                 .description("Points awarded through qualifying purchases")
                 .register(registry);
@@ -65,5 +67,20 @@ public class RewardMetrics {
 
     public void outboxFailed() {
         outboxFailed.increment();
+    }
+
+    public void cacheHit(String cacheName) {
+        cacheCounter("reward.cache.hits", cacheName).increment();
+    }
+
+    public void cacheMiss(String cacheName) {
+        cacheCounter("reward.cache.misses", cacheName).increment();
+    }
+
+    private Counter cacheCounter(String name, String cacheName) {
+        return Counter.builder(name)
+                .description("Balance cache " + (name.endsWith("hits") ? "hits" : "misses"))
+                .tag("cache", cacheName)
+                .register(registry);
     }
 }
