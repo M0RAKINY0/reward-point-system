@@ -19,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,6 +43,7 @@ public class RewardController {
     }
 
     @PostMapping("/purchases")
+    @PreAuthorize("@authorizationService.isOwner(#userId, authentication)")
     public ResponseEntity<PurchaseRewardResponse> capturePurchase(
             @PathVariable UUID userId,
             @Valid @RequestBody CapturePurchaseRequest request) {
@@ -51,11 +53,13 @@ public class RewardController {
     }
 
     @GetMapping("/points")
+    @PreAuthorize("@authorizationService.isOwner(#userId, authentication)")
     public PointBalanceResponse getPoints(@PathVariable UUID userId) {
         return PointBalanceResponse.from(balanceQueryService.getPoints(userId));
     }
 
     @GetMapping("/points/transactions")
+    @PreAuthorize("@authorizationService.isOwner(#userId, authentication)")
     public PageResponse<PointTransactionResponse> getPointTransactions(
             @PathVariable UUID userId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
@@ -63,6 +67,7 @@ public class RewardController {
     }
 
     @PostMapping("/redemptions")
+    @PreAuthorize("@authorizationService.isOwner(#userId, authentication)")
     public ResponseEntity<RedemptionResponse> redeem(
             @PathVariable UUID userId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -72,11 +77,13 @@ public class RewardController {
     }
 
     @GetMapping("/wallet")
+    @PreAuthorize("@authorizationService.isOwner(#userId, authentication)")
     public WalletBalanceResponse getWallet(@PathVariable UUID userId) {
         return WalletBalanceResponse.from(balanceQueryService.getWallet(userId));
     }
 
     @GetMapping("/wallet/transactions")
+    @PreAuthorize("@authorizationService.isOwner(#userId, authentication)")
     public PageResponse<WalletTransactionResponse> getWalletTransactions(
             @PathVariable UUID userId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {

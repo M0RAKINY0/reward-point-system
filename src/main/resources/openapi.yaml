@@ -5,10 +5,82 @@ info:
   description: Purchase rewards and virtual wallet redemption API.
 servers:
   - url: http://localhost:8080
+security:
+  - bearerAuth: []
 paths:
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate a user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Access token issued; the rotated refresh token is set as an HttpOnly cookie.
+          headers:
+            Set-Cookie:
+              description: Secure, HttpOnly, SameSite refresh-token cookie scoped to /api/v1/auth.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '401':
+          description: Invalid credentials or locked account
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: Login rate limit exceeded
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate the refresh token and issue a new access token
+      description: Reads the HttpOnly refresh cookie. A replay of a consumed refresh token revokes the whole session family and returns 401.
+      security: []
+      responses:
+        '200':
+          description: Access token issued and refresh cookie rotated.
+          headers:
+            Set-Cookie:
+              description: Replacement Secure, HttpOnly, SameSite refresh-token cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '401':
+          description: Missing, expired, revoked, or replayed refresh token
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke the session represented by the refresh cookie
+      description: The endpoint is safe to call repeatedly. It clears the refresh cookie and returns no body.
+      security: []
+      responses:
+        '204':
+          description: Session revoked and cookie cleared
+  /api/v1/auth/logout-all:
+    post:
+      summary: Revoke all sessions for the authenticated user
+      responses:
+        '204':
+          description: All sessions revoked and refresh cookie cleared
+        '401':
+          description: Missing or invalid access token
   /api/v1/users:
     post:
       summary: Create a user and initialize accounts
+      security: []
       requestBody:
         required: true
         content:
@@ -22,6 +94,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserResponse'
+        '409':
+          description: Email is already registered
   /api/v1/users/{userId}:
     get:
       summary: Get a user
@@ -34,6 +108,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
   /api/v1/users/{userId}/purchases:
     post:
       summary: Capture a purchase and award points
@@ -54,6 +132,10 @@ paths:
                 $ref: '#/components/schemas/PurchaseRewardResponse'
         '409':
           description: Purchase ID conflict
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
   /api/v1/users/{userId}/points:
     get:
       summary: Get point balance
@@ -66,6 +148,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PointBalanceResponse'
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
   /api/v1/users/{userId}/points/transactions:
     get:
       summary: Get paginated point ledger
@@ -76,6 +162,10 @@ paths:
       responses:
         '200':
           description: Point transactions
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
   /api/v1/users/{userId}/redemptions:
     post:
       summary: Redeem points into the virtual wallet
@@ -102,6 +192,10 @@ paths:
                 $ref: '#/components/schemas/RedemptionResponse'
         '422':
           description: Insufficient points
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
   /api/v1/users/{userId}/wallet:
     get:
       summary: Get wallet balance
@@ -114,6 +208,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WalletBalanceResponse'
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
   /api/v1/users/{userId}/wallet/transactions:
     get:
       summary: Get paginated wallet ledger
@@ -124,7 +222,16 @@ paths:
       responses:
         '200':
           description: Wallet transactions
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     UserId:
       in: path
@@ -151,11 +258,49 @@ components:
   schemas:
     CreateUserRequest:
       type: object
-      required: [displayName]
+      required: [displayName, email, password]
       properties:
         displayName:
           type: string
           maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 128
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          format: password
+          maxLength: 128
+    AccessTokenResponse:
+      type: object
+      required: [userId, accessToken, tokenType, expiresAt]
+      properties:
+        userId: { type: string, format: uuid }
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresAt: { type: string, format: date-time }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        path: { type: string }
     UserResponse:
       type: object
       properties:

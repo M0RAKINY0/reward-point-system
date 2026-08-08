@@ -2,6 +2,7 @@ package com.rewardpoint.system.infrastructure.web;
 
 import com.rewardpoint.system.config.RewardProperties;
 import com.rewardpoint.system.infrastructure.observability.RewardMetrics;
+import com.rewardpoint.system.infrastructure.security.SecurityProblemWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,11 +28,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final StringRedisTemplate redis;
     private final RewardProperties properties;
     private final RewardMetrics metrics;
+    private final SecurityProblemWriter problemWriter;
 
-    public RateLimitFilter(StringRedisTemplate redis, RewardProperties properties, RewardMetrics metrics) {
+    public RateLimitFilter(
+            StringRedisTemplate redis,
+            RewardProperties properties,
+            RewardMetrics metrics,
+            SecurityProblemWriter problemWriter) {
         this.redis = redis;
         this.properties = properties;
         this.metrics = metrics;
+        this.problemWriter = problemWriter;
     }
 
     @Override
@@ -45,8 +52,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String client = request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
         long window = System.currentTimeMillis() / WINDOW.toMillis();
         boolean read = "GET".equalsIgnoreCase(request.getMethod()) || "HEAD".equalsIgnoreCase(request.getMethod());
-        long limit = read ? properties.getRateLimit().getReadsPerMinute() : properties.getRateLimit().getWritesPerMinute();
-        String key = "reward:rate-limit:" + (read ? "read" : "write") + ":" + client + ":" + window;
+        String path = request.getRequestURI();
+        boolean login = "POST".equalsIgnoreCase(request.getMethod()) && path.endsWith("/auth/login");
+        boolean registration = "POST".equalsIgnoreCase(request.getMethod()) && path.equals("/api/v1/users");
+        String bucket = login ? "login" : registration ? "registration" : read ? "read" : "write";
+        long limit = login
+                ? properties.getRateLimit().getLoginPerMinute()
+                : registration
+                ? properties.getRateLimit().getRegistrationPerMinute()
+                : read ? properties.getRateLimit().getReadsPerMinute() : properties.getRateLimit().getWritesPerMinute();
+        String key = "reward:rate-limit:" + bucket + ":" + client + ":" + window;
 
         try {
             Long count = redis.opsForValue().increment(key);
@@ -62,7 +77,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 return;
             }
         } catch (RuntimeException exception) {
-            log.warn("Rate limiter unavailable; allowing request method={} path={}", request.getMethod(), request.getRequestURI());
+            if (login || registration) {
+                log.error("Authentication rate limiter unavailable; rejecting request method={} path={}",
+                        request.getMethod(), request.getRequestURI(), exception);
+                problemWriter.write(request, response, 503, "RATE_LIMITER_UNAVAILABLE",
+                        "Authentication is temporarily unavailable");
+                return;
+            }
+            log.warn("Rate limiter unavailable; allowing request method={} path={}",
+                    request.getMethod(), request.getRequestURI());
         }
         filterChain.doFilter(request, response);
     }

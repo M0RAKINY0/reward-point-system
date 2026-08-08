@@ -78,6 +78,8 @@ public class RewardProperties {
     public static class RateLimit {
         private long readsPerMinute = 100;
         private long writesPerMinute = 20;
+        private long loginPerMinute = 10;
+        private long registrationPerMinute = 5;
 
         public long getReadsPerMinute() {
             return readsPerMinute;
@@ -93,6 +95,22 @@ public class RewardProperties {
 
         public void setWritesPerMinute(long writesPerMinute) {
             this.writesPerMinute = writesPerMinute;
+        }
+
+        public long getLoginPerMinute() {
+            return loginPerMinute;
+        }
+
+        public void setLoginPerMinute(long loginPerMinute) {
+            this.loginPerMinute = loginPerMinute;
+        }
+
+        public long getRegistrationPerMinute() {
+            return registrationPerMinute;
+        }
+
+        public void setRegistrationPerMinute(long registrationPerMinute) {
+            this.registrationPerMinute = registrationPerMinute;
         }
     }
 
