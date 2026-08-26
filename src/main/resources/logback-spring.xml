@@ -1,0 +1,19 @@
+<configuration>
+    <springProperty scope="context" name="applicationName" source="spring.application.name" defaultValue="reward-point-system"/>
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>{"timestamp":"%date{ISO8601}","level":"%level","application":"${applicationName}","logger":"%logger{36}","correlationId":"%X{correlationId}","message":"%replace(%msg){'"','\\"'}"}%n</pattern>
+        </encoder>
+    </appender>
+    <appender name="AUDIT_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>{"timestamp":"%date{ISO8601}","level":"%level","application":"${applicationName}","event":"request.audit","correlationId":"%X{correlationId}","operation":"%X{audit.operation}","status":%X{audit.status},"durationMs":%X{audit.durationMs},"userId":"%X{audit.userId}","outcome":"%X{audit.outcome}"}%n</pattern>
+        </encoder>
+    </appender>
+    <logger name="request.audit" level="INFO" additivity="false">
+        <appender-ref ref="AUDIT_CONSOLE"/>
+    </logger>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

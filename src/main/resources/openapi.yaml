@@ -1,0 +1,358 @@
+openapi: 3.0.3
+info:
+  title: Reward Point System API
+  version: 1.0.0
+  description: Purchase rewards and virtual wallet redemption API.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate a user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Access token issued; the rotated refresh token is set as an HttpOnly cookie.
+          headers:
+            Set-Cookie:
+              description: Secure, HttpOnly, SameSite refresh-token cookie scoped to /api/v1/auth.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '401':
+          description: Invalid credentials or locked account
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: Login rate limit exceeded
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate the refresh token and issue a new access token
+      description: Reads the HttpOnly refresh cookie. A replay of a consumed refresh token revokes the whole session family and returns 401.
+      security: []
+      responses:
+        '200':
+          description: Access token issued and refresh cookie rotated.
+          headers:
+            Set-Cookie:
+              description: Replacement Secure, HttpOnly, SameSite refresh-token cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+        '401':
+          description: Missing, expired, revoked, or replayed refresh token
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke the session represented by the refresh cookie
+      description: The endpoint is safe to call repeatedly. It clears the refresh cookie and returns no body.
+      security: []
+      responses:
+        '204':
+          description: Session revoked and cookie cleared
+  /api/v1/auth/logout-all:
+    post:
+      summary: Revoke all sessions for the authenticated user
+      responses:
+        '204':
+          description: All sessions revoked and refresh cookie cleared
+        '401':
+          description: Missing or invalid access token
+  /api/v1/users:
+    post:
+      summary: Create a user and initialize accounts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '409':
+          description: Email is already registered
+  /api/v1/users/{userId}:
+    get:
+      summary: Get a user
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+  /api/v1/users/{userId}/purchases:
+    post:
+      summary: Capture a purchase and award points
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapturePurchaseRequest'
+      responses:
+        '201':
+          description: Purchase processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseRewardResponse'
+        '409':
+          description: Purchase ID conflict
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+  /api/v1/users/{userId}/points:
+    get:
+      summary: Get point balance
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Point balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointBalanceResponse'
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+  /api/v1/users/{userId}/points/transactions:
+    get:
+      summary: Get paginated point ledger
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Point transactions
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+  /api/v1/users/{userId}/redemptions:
+    post:
+      summary: Redeem points into the virtual wallet
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemPointsRequest'
+      responses:
+        '201':
+          description: Redemption completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedemptionResponse'
+        '422':
+          description: Insufficient points
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+  /api/v1/users/{userId}/wallet:
+    get:
+      summary: Get wallet balance
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletBalanceResponse'
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+  /api/v1/users/{userId}/wallet/transactions:
+    get:
+      summary: Get paginated wallet ledger
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Wallet transactions
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: The authenticated user does not own this user ID
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    UserId:
+      in: path
+      name: userId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      in: query
+      name: page
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      in: query
+      name: size
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    CreateUserRequest:
+      type: object
+      required: [displayName, email, password]
+      properties:
+        displayName:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 128
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          format: password
+          maxLength: 128
+    AccessTokenResponse:
+      type: object
+      required: [userId, accessToken, tokenType, expiresAt]
+      properties:
+        userId: { type: string, format: uuid }
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresAt: { type: string, format: date-time }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        path: { type: string }
+    UserResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        status: { type: string, example: ACTIVE }
+        createdAt: { type: string, format: date-time }
+    CapturePurchaseRequest:
+      type: object
+      required: [purchaseId, amountKobo, currency]
+      properties:
+        purchaseId: { type: string, maxLength: 100 }
+        amountKobo: { type: integer, format: int64, minimum: 1, example: 1000000 }
+        currency: { type: string, enum: [NGN] }
+    PurchaseRewardResponse:
+      type: object
+      properties:
+        rewardId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        purchaseId: { type: string }
+        amountKobo: { type: integer, format: int64 }
+        currency: { type: string, example: NGN }
+        pointsAwarded: { type: integer, format: int64 }
+        pointsBalance: { type: integer, format: int64 }
+        replayed: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    RedeemPointsRequest:
+      type: object
+      required: [points]
+      properties:
+        points: { type: integer, format: int64, minimum: 100, example: 100 }
+    RedemptionResponse:
+      type: object
+      properties:
+        redemptionId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        pointsRedeemed: { type: integer, format: int64 }
+        amountKobo: { type: integer, format: int64 }
+        currency: { type: string, example: NGN }
+        status: { type: string, example: COMPLETED }
+        pointsBalance: { type: integer, format: int64 }
+        walletBalanceKobo: { type: integer, format: int64 }
+        replayed: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    PointBalanceResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        availablePoints: { type: integer, format: int64 }
+    WalletBalanceResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        currency: { type: string, example: NGN }
+        balanceKobo: { type: integer, format: int64 }
